@@ -1,28 +1,58 @@
 
-name: Preparation RCH LUDO
+name: Construire RCH LUDO APK
 
 on:
   workflow_dispatch:
 
 jobs:
-  inspecter:
+  build:
     runs-on: ubuntu-latest
 
     steps:
       - name: Recuperer le projet
         uses: actions/checkout@v4
 
-      - name: Extraire le ZIP
-        run: |
-          mkdir projet
-          unzip -q rch-ludo-projet.zip -d projet
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
-      - name: Examiner les fichiers
+      - name: Installer Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Installer Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Extraire le projet ZIP
         run: |
-          echo "=== CONTENU DU PROJET ==="
-          find projet -maxdepth 3 -type f | head -100
-          echo "=== FICHIERS PACKAGE.JSON ==="
-          find projet -name package.json -exec cat {} \;
-          echo "=== FICHIERS ANDROID ==="
-          find projet -iname "gradlew" -o -iname "build.gradle" -o -iname "capacitor.config.*"
+          mkdir source
+          unzip -q rch-ludo-projet.zip -d source
+          PROJECT_DIR=$(find source -name package.json -printf '%h\n' | head -n 1)
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          test -f "$PROJECT_DIR/web/index.html"
+
+      - name: Installer Capacitor
+        run: |
+          cd "$PROJECT_DIR"
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npx cap init "RCH LUDO" "com.raoul02.rchludo" --web-dir=web
+          npx cap add android
+          npx cap sync android
+
+      - name: Compiler APK
+        run: |
+          cd "$PROJECT_DIR/android"
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/RCH-LUDO.apk"
+
+      - name: Publier le fichier APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RCH-LUDO-APK
+          path: RCH-LUDO.apk
+          retention-days: 30
           
