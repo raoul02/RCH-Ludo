@@ -1,0 +1,28 @@
+
+name: Preparation RCH LUDO
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspecter:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Recuperer le projet
+        uses: actions/checkout@v4
+
+      - name: Extraire le ZIP
+        run: |
+          mkdir projet
+          unzip -q rch-ludo-projet.zip -d projet
+
+      - name: Examiner les fichiers
+        run: |
+          echo "=== CONTENU DU PROJET ==="
+          find projet -maxdepth 3 -type f | head -100
+          echo "=== FICHIERS PACKAGE.JSON ==="
+          find projet -name package.json -exec cat {} \;
+          echo "=== FICHIERS ANDROID ==="
+          find projet -iname "gradlew" -o -iname "build.gradle" -o -iname "capacitor.config.*"
+          
