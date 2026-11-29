@@ -1,0 +1,82 @@
+name: Construire RCH LUDO APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "rch-ludo-projet.zip"
+      - ".github/workflows/main.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Recuperer le projet
+        uses: actions/checkout@v5
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Installer Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Installer Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Extraire le projet
+        run: |
+          rm -rf source && mkdir source
+          unzip -q rch-ludo-projet.zip -d source
+          PROJECT_DIR=$(find source -name package.json -not -path '*/node_modules/*' -printf '%h\n' | head -n 1)
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          test -f "$PROJECT_DIR/web/index.html"
+
+      - name: Tester le moteur de jeu
+        run: |
+          cd "$PROJECT_DIR"
+          npm test
+
+      - name: Installer Capacitor
+        run: |
+          cd "$PROJECT_DIR"
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "RCH LUDO" "com.raoul02.rchludo" --web-dir=web
+          npx cap add android
+          npx cap sync android
+
+      - name: Compiler l'application Android
+        run: |
+          cd "$PROJECT_DIR/android"
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/RCH-LUDO.apk"
+          ls -lh "$GITHUB_WORKSPACE/RCH-LUDO.apk"
+
+      - name: Publier l'APK en artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RCH-LUDO-APK
+          path: RCH-LUDO.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publier l'APK en telechargement direct (Release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="apk-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" RCH-LUDO.apk \
+            --title "RCH LUDO APK #${GITHUB_RUN_NUMBER}" \
+            --notes "APK de test (debug) construit automatiquement."
+            
